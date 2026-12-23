@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lossless Album Search</title>
+  <style>
+    :root {
+      --bg: #121212;
+      --surface: #1e1e1e;
+      --surface-hover: #282828;
+      --text: #ffffff;
+      --muted: #a0a0a0;
+      --accent: #1db954;
+      --border: #333333;
+    }
+    [data-theme="light"] {
+      --bg: #f5f5f7;
+      --surface: #ffffff;
+      --surface-hover: #f0f0f2;
+      --text: #111111;
+      --muted: #666666;
+      --accent: #15883e;
+      --border: #dddddd;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 20px; max-width: 840px; margin: 0 auto; }
+    
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+    h1 { font-size: 1.4rem; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    
+    button {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 0.9rem;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #fff; border: none; font-weight: 600; }
+
+    .search-box { display: flex; gap: 10px; margin-bottom: 24px; }
+    .search-box input {
+      flex: 1; padding: 12px; border-radius: 6px; font-size: 1rem;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    }
+
+    .status { color: var(--muted); margin-bottom: 16px; font-size: 0.9rem; }
+    .error { color: #ff5555; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; overflow: hidden; display: flex; flex-direction: column;
+      cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .card:hover { transform: translateY(-3px); border-color: var(--accent); background: var(--surface-hover); }
+    .card img { width: 100%; aspect-ratio: 1; object-fit: cover; background: #2a2a2a; }
+    .card-body { padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+    .card-title { font-weight: 600; font-size: 0.95rem; }
+    .card-meta { color: var(--muted); font-size: 0.85rem; }
+
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; max-width: 600px; width: 100%; max-height: 85vh;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+    }
+    .modal-close {
+      background: none; border: none; font-size: 1.5rem; line-height: 1;
+      color: var(--muted); cursor: pointer; padding: 0 4px;
+    }
+    .modal-close:hover { color: var(--text); }
+    .modal-content { padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; line-height: 1.5; }
+    
+    .album-top { display: flex; gap: 16px; align-items: flex-start; }
+    .album-top img { width: 140px; height: 140px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: #2a2a2a; }
+    .album-info { display: flex; flex-direction: column; gap: 6px; }
+    .album-info h2 { font-size: 1.2rem; line-height: 1.25; }
+    .album-artist { font-weight: 600; color: var(--accent); font-size: 0.95rem; }
+    .album-details { color: var(--muted); font-size: 0.85rem; line-height: 1.4; }
+
+    .mono-btn {
+      display: block; text-align: center; text-decoration: none;
+      background: var(--accent); color: #fff; padding: 10px 14px;
+      border-radius: 6px; font-size: 0.9rem; font-weight: 600; margin-top: 4px;
+    }
+
+    .tracklist { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .track-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 8px; border-radius: 6px; font-size: 0.9rem;
+    }
+    .track-item:nth-child(odd) { background: rgba(128, 128, 128, 0.06); }
+    .track-num { color: var(--muted); width: 28px; flex-shrink: 0; }
+    .track-name { flex: 1; padding-right: 10px; }
+    .track-time { color: var(--muted); font-size: 0.85rem; flex-shrink: 0; }
+
+    .secret-section {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .secret-form { display: flex; gap: 8px; }
+    .secret-form input {
+      flex: 1; padding: 8px 10px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    }
+    .secret-box-text {
+      padding: 12px; border-radius: 6px;
+      background: var(--bg); border: 1px solid var(--accent);
+    }
+
+    @media (max-width: 500px) {
+      .album-top { flex-direction: column; align-items: center; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Lossless Search</h1>
+    <div class="header-actions">
+      <button id="aboutBtn">About</button>
+      <button id="langBtn">Русский</button>
+      <button id="themeBtn">Change theme</button>
+    </div>
+  </header>
+
+  <div class="search-box">
+    <input type="text" id="queryInput" placeholder="Artist or album name...">
+    <button class="primary" id="searchBtn">Search</button>
+  </div>
+
+  <div id="status" class="status"></div>
+  <div id="results" class="grid"></div>
+
+  <div id="modalOverlay" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="modalTitle" style="font-weight: 600; font-size: 0.95rem;">Album Info</span>
+        <button id="closeModalBtn" class="modal-close">&times;</button>
+      </div>
+      <div id="modalContent" class="modal-content"></div>
+    </div>
+  </div>
+
+  <div id="aboutOverlay" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="aboutModalTitle" style="font-weight: 600; font-size: 0.95rem;">About</span>
+        <button id="closeAboutBtn" class="modal-close">&times;</button>
+      </div>
+      <div class="modal-content">
+        
+        <div id="aboutTextEn">
+          <p>Lossless Search is a tool that lets you download music in lossless FLAC format completely free of charge. The site works on a simple principle: album metadata is fetched from the iTunes and Apple Music database, and then a direct link to another site (Monochrome) is generated—from there, you can download the music in your preferred quality.</p>
+        </div>
+
+        <div id="aboutTextRu" style="display: none;">
+          <p>Lossless Search — это программа, позволяющая вам скачивать музыку в lossless FLAC-формате абсолютно бесплатно. Данный сайт работает по такому принципу: данные о музыкальном альбоме берутся из базы данных iTunes и Apple Music, после чего добавляется ссылка на другой сайт (Monochrome) — уже с него вы можете скачать музыку в нужном вам качестве.</p>
+        </div>
+
+        <div class="secret-section">
+          <div>
+            <button id="secretToggleBtn" style="font-size: 0.8rem; color: var(--muted);">???</button>
+          </div>
+          
+          <div id="secretBox" style="display: none; flex-direction: column; gap: 8px;">
+            <div class="secret-form">
+              <input type="text" id="secretCodeInput" placeholder="Enter code...">
+              <button class="primary" id="secretCheckBtn">OK</button>
+            </div>
+            <div id="secretError" class="error" style="font-size: 0.85rem; display: none;">Wrong code</div>
+            
+            <div id="secretMessage" class="secret-box-text" style="display: none;">
+              <p>Диана, пошла нахуй, ты - чмо!!! (и твой папа, ну тот, который толстый еще)</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BASE_HOST = 'https://' + ['itunes', 'apple', 'com'].join('.');
+    const SEARCH_URL = BASE_HOST + '/search';
+    const LOOKUP_URL = BASE_HOST + '/lookup';
+    const MONO_URL = 'https://' + ['monochrome', 'st'].join('.') + '/search/';
+    const SECRET_CODE = 'diana-chmo-1488';
+
+    const I18N = {
+      en: {
+        aboutBtn: 'About',
+        langBtn: 'Русский',
+        themeBtn: 'Change theme',
+        placeholder: 'Artist or album name...',
+        searchBtn: 'Search',
+        searching: 'Searching...',
+        found: 'Albums found: ',
+        notFound: 'Nothing found. Try searching only by artist or album name.',
+        timeout: 'Request timeout — server did not respond.',
+        loadError: 'Failed to load data.',
+        modalTitle: 'Album Info',
+        aboutTitle: 'About',
+        year: 'Year',
+        genre: 'Genre',
+        duration: 'Duration',
+        calculating: 'calculating...',
+        openMono: 'Open in Monochrome',
+        loadingTracks: 'Loading tracklist...',
+        noTracks: 'Tracklist unavailable.',
+        tracksError: 'Failed to load tracks: ',
+        unknown: 'Unknown',
+        unspecified: 'Not specified',
+        h: 'h',
+        m: 'min',
+        s: 'sec'
+      },
+      ru: {
+        aboutBtn: 'О проекте',
+        langBtn: 'English',
+        themeBtn: 'Сменить тему',
+        placeholder: 'Исполнитель или название альбома...',
+        searchBtn: 'Найти',
+        searching: 'Поиск...',
+        found: 'Найдено альбомов: ',
+        notFound: 'Ничего не найдено. Попробуй ввести только название альбома или ник артиста.',
+        timeout: 'Таймаут запроса — сервер не ответил.',
+        loadError: 'Не удалось загрузить данные.',
+        modalTitle: 'Информация об альбоме',
+        aboutTitle: 'О проекте',
+                year: 'Год',
+        genre: 'Жанр',
+        duration: 'Длительность',
+        calculating: 'считаем...',
+        openMono: 'Открыть в Monochrome',
+        loadingTracks: 'Загрузка треклиста...',
+        noTracks: 'Треклист недоступен.',
+        tracksError: 'Не удалось загрузить треки: ',
+        unknown: 'Неизвестно',
+        unspecified: 'Не указан',
+        h: 'ч',
+        m: 'мин',
+        s: 'сек'
+      }
+    };
+
+    let currentLang = localStorage.getItem('lang') || 'en';
+
+    const statusEl = document.getElementById('status');
+    const resultsEl = document.getElementById('results');
+    const modalOverlay = document.getElementById('modalOverlay');
+    const modalContent = document.getElementById('modalContent');
+    const aboutOverlay = document.getElementById('aboutOverlay');
+
+    function applyLanguage(lang) {
+      currentLang = lang;
+      localStorage.setItem('lang', lang);
+      document.documentElement.setAttribute('lang', lang);
+      const t = I18N[lang];
+
+      document.getElementById('aboutBtn').textContent = t.aboutBtn;
+      document.getElementById('langBtn').textContent = t.langBtn;
+      document.getElementById('themeBtn').textContent = t.themeBtn;
+      document.getElementById('queryInput').placeholder = t.placeholder;
+      document.getElementById('searchBtn').textContent = t.searchBtn;
+      document.getElementById('modalTitle').textContent = t.modalTitle;
+      document.getElementById('aboutModalTitle').textContent = t.aboutTitle;
+
+      document.getElementById('aboutTextEn').style.display = lang === 'en' ? 'block' : 'none';
+      document.getElementById('aboutTextRu').style.display = lang === 'ru' ? 'block' : 'none';
+    }
+
+    applyLanguage(currentLang);
+
+    document.getElementById('langBtn').addEventListener('click', () => {
+      applyLanguage(currentLang === 'en' ? 'ru' : 'en');
+    });
+
+    const savedTheme = localStorage.getItem('theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('theme', next);
+    });
+
+    function setStatus(text, isError = false) {
+      statusEl.textContent = text;
+      statusEl.className = isError ? 'status error' : 'status';
+    }
+
+    function formatDuration(ms, full = false) {
+      if (!ms) return '—';
+      const t = I18N[currentLang];
+      const totalSec = Math.floor(ms / 1000);
+      const hours = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      if (full) {
+        return hours > 0
+          ? hours + ' ' + t.h + ' ' + mins + ' ' + t.m
+          : mins + ' ' + t.m + ' ' + secs + ' ' + t.s;
+      }
+      const paddedSecs = secs < 10 ? '0' + secs : secs;
+      return hours > 0
+        ? hours + ':' + (mins < 10 ? '0' + mins : mins) + ':' + paddedSecs
+        : mins + ':' + paddedSecs;
+    }
+
+    function fetchJsonp(url, timeoutMs = 8000) {
+      return new Promise((resolve, reject) => {
+        const t = I18N[currentLang];
+        const callbackName = 'cb_' + Math.random().toString(36).slice(2);
+        const script = document.createElement('script');
+
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error(t.timeout));
+        }, timeoutMs);
+
+        function cleanup() {
+          clearTimeout(timer);
+          delete window[callbackName];
+          script.remove();
+        }
+
+        window[callbackName] = (data) => {
+          cleanup();
+          resolve(data);
+        };
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error(t.loadError));
+        };
+
+        script.src = url + '&callback=' + callbackName;
+        document.body.appendChild(script);
+      });
+    }
+
+    async function searchAlbums() {
+      const rawQuery = document.getElementById('queryInput').value.trim();
+      if (!rawQuery) return;
+      const t = I18N[currentLang];
+
+      const cleanQuery = rawQuery.split('-').join(' ').replace(/\s+/g, ' ');
+
+      setStatus(t.searching);
+      resultsEl.innerHTML = '';
+
+      try {
+        const urlRu = SEARCH_URL + '?term=' + encodeURIComponent(cleanQuery) + '&country=RU&entity=album&limit=20';
+        let data = await fetchJsonp(urlRu);
+        let albums = data.results || new Array();
+
+        if (!albums.length) {
+          const urlFallback = SEARCH_URL + '?term=' + encodeURIComponent(cleanQuery) + '&country=US&entity=song&limit=25';
+          const fbData = await fetchJsonp(urlFallback);
+          const songs = fbData.results || new Array();
+
+          const seenIds = new Set();
+          albums = new Array();
+          songs.forEach(s => {
+            if (s.collectionId && !seenIds.has(s.collectionId)) {
+              seenIds.add(s.collectionId);
+              albums.push(s);
+            }
+          });
+        }
+
+        if (!albums.length) {
+          setStatus(t.notFound);
+          return;
+        }
+
+        setStatus(t.found + albums.length);
+        renderAlbums(albums);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+
+    function renderAlbums(albums) {
+      resultsEl.innerHTML = '';
+      albums.forEach(album => {
+        const artist = album.artistName;
+        const title = album.collectionName;
+        const year = album.releaseDate ? album.releaseDate.slice(0, 4) : '';
+        const cover = album.artworkUrl100 ? album.artworkUrl100.replace('100x100bb', '600x600bb') : '';
+
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML =
+          '<img src="' + cover + '" alt="' + title + '" loading="lazy">' +
+          '<div class="card-body">' +
+            '<div class="card-title">' + title + '</div>' +
+            '<div class="card-meta">' + artist + ' • ' + year + '</div>' +
+          '</div>';
+        card.addEventListener('click', () => openAlbumDetails(album));
+        resultsEl.appendChild(card);
+      });
+    }
+
+    async function openAlbumDetails(album) {
+      const t = I18N[currentLang];
+      const artist = album.artistName;
+      const title = album.collectionName;
+      const year = album.releaseDate ? album.releaseDate.slice(0, 4) : t.unknown;
+      const genre = album.primaryGenreName || t.unspecified;
+      const cover = album.artworkUrl100 ? album.artworkUrl100.replace('100x100bb', '600x600bb') : '';
+
+      const cleanSearch = (artist + ' - ' + title).split('/').join(' ');
+      const link = MONO_URL + encodeURIComponent(cleanSearch);
+
+      modalOverlay.classList.add('open');
+      modalContent.innerHTML =
+        '<div class="album-top">' +
+          '<img src="' + cover + '" alt="' + title + '">' +
+          '<div class="album-info">' +
+            '<h2>' + title + '</h2>' +
+            '<div class="album-artist">' + artist + '</div>' +
+            '<div class="album-details">' +
+              t.year + ': ' + year + '<br>' +
+              t.genre + ': ' + genre + '<br>' +
+              t.duration + ': <span id="totalDuration">' + t.calculating + '</span>' +
+            '</div>' +
+            '<a class="mono-btn" href="' + link + '" target="_blank" rel="noopener">' + t.openMono + '</a>' +
+          '</div>' +
+        '</div>' +
+        '<div id="tracklistBox" class="tracklist">' +
+          '<div style="color: var(--muted); font-size: 0.9rem;">' + t.loadingTracks + '</div>' +
+        '</div>';
+
+      try {
+        let url = LOOKUP_URL + '?id=' + album.collectionId + '&country=RU&entity=song';
+        let data = await fetchJsonp(url);
+        let tracks = (data.results || new Array()).filter(item => item.wrapperType === 'track');
+
+        if (!tracks.length) {
+          url = LOOKUP_URL + '?id=' + album.collectionId + '&country=US&entity=song';
+          data = await fetchJsonp(url);
+          tracks = (data.results || new Array()).filter(item => item.wrapperType === 'track');
+        }
+
+        const totalMs = tracks.reduce((sum, item) => sum + (item.trackTimeMillis || 0), 0);
+        const durEl = document.getElementById('totalDuration');
+        if (durEl) durEl.textContent = formatDuration(totalMs, true);
+
+        const tracklistBox = document.getElementById('tracklistBox');
+        if (!tracklistBox) return;
+
+        if (!tracks.length) {
+          tracklistBox.innerHTML = '<div style="color: var(--muted); font-size: 0.9rem;">' + t.noTracks + '</div>';
+          return;
+        }
+
+        tracklistBox.innerHTML = tracks.map((item, idx) =>
+          '<div class="track-item">' +
+            '<span class="track-num">' + (item.trackNumber || idx + 1) + '.</span>' +
+            '<span class="track-name">' + item.trackName + '</span>' +
+            '<span class="track-time">' + formatDuration(item.trackTimeMillis) + '</span>' +
+          '</div>'
+        ).join('');
+      } catch (err) {
+        const tracklistBox = document.getElementById('tracklistBox');
+        if (tracklistBox) {
+          tracklistBox.innerHTML = '<div class="error">' + t.tracksError + err.message + '</div>';
+        }
+      }
+    }
+
+    const secretToggleBtn = document.getElementById('secretToggleBtn');
+    const secretBox = document.getElementById('secretBox');
+    const secretCodeInput = document.getElementById('secretCodeInput');
+    const secretError = document.getElementById('secretError');
+    const secretMessage = document.getElementById('secretMessage');
+
+    secretToggleBtn.addEventListener('click', () => {
+      const isHidden = secretBox.style.display === 'none';
+      secretBox.style.display = isHidden ? 'flex' : 'none';
+      if (isHidden) secretCodeInput.focus();
+    });
+
+    function checkSecretCode() {
+      if (secretCodeInput.value.trim() === SECRET_CODE) {
+        secretError.style.display = 'none';
+        secretMessage.style.display = 'block';
+        secretMessage.style.display = 'block';
+      } else {
+        secretMessage.style.display = 'none';
+        secretError.style.display = 'block';
+      }
+    }
+
+    document.getElementById('secretCheckBtn').addEventListener('click', checkSecretCode);
+    secretCodeInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') checkSecretCode();
+    });
+
+    document.getElementById('aboutBtn').addEventListener('click', () => {
+      aboutOverlay.classList.add('open');
+    });
+    document.getElementById('closeAboutBtn').addEventListener('click', () => {
+      aboutOverlay.classList.remove('open');
+    });
+    aboutOverlay.addEventListener('click', e => {
+      if (e.target === aboutOverlay) aboutOverlay.classList.remove('open');
+    });
+
+    document.getElementById('closeModalBtn').addEventListener('click', () => {
+      modalOverlay.classList.remove('open');
+    });
+    modalOverlay.addEventListener('click', e => {
+      if (e.target === modalOverlay) modalOverlay.classList.remove('open');
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        modalOverlay.classList.remove('open');
+        aboutOverlay.classList.remove('open');
+      }
+    });
+
+    document.getElementById('searchBtn').addEventListener('click', searchAlbums);
+    document.getElementById('queryInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') searchAlbums();
+    });
+  </script>
+</body>
+</html>
